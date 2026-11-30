@@ -880,8 +880,7 @@ body { overflow-x: hidden; }
     .about h3 {font-size: 2.2rem}
 
     /* ---------- Project detail overlay ---------- */
-    .detail-container { grid-template-columns: 1fr; margin-bottom: 30vh;
-        background: #fff; }
+    .detail-container { grid-template-columns: 1fr; margin-bottom: 30vh; background: light-dark(var(--primary-bg-light), var(--primary-bg-dark)); }
     .detail-left {
         position: relative;
         height: auto;
