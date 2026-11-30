@@ -430,6 +430,67 @@ const detailView = document.querySelector('#detailView');
 const backBtn = document.querySelector('#backBtn');
 
 const projectDetailMocks = document.querySelector('#detailRightMocks');
+const nextProjectWrap = document.querySelector('#nextProjectWrap');
+const nextProjectLink = document.querySelector('#nextProject');
+let isSwitching = false;
+
+// Loads a project fragment (e.g. project-2.html) into the detail view
+function loadProjectContent(projectSlug) {
+    const detailContainer = document.querySelector('.dynamic-content');
+    if (!projectSlug || !detailContainer) return Promise.resolve();
+
+    return fetch(`${projectSlug}.html`)
+        .then(response => {
+            if (!response.ok) throw new Error(`Network error: ${response.statusText}`);
+            return response.text();
+        })
+        .then(htmlContent => {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(htmlContent, 'text/html');
+
+            // Right column mocks
+            const incomingMocksInner = doc.querySelector('.detail-right-mocks-inner');
+            projectDetailMocks.innerHTML = '';
+            if (incomingMocksInner) projectDetailMocks.appendChild(incomingMocksInner);
+
+            // Left column text
+            const incomingLeftText = doc.querySelector('.detail-left-inner') || doc.body;
+            detailContainer.innerHTML = incomingLeftText.innerHTML;
+
+            gsap.fromTo('.detail-left *',
+                { opacity: 0, y: 30 },
+                { opacity: 1, y: 0, duration: 0.8, delay: 0.5, ease: 'power3.out', stagger: 0.05 }
+            );
+        })
+        .catch(error => {
+            console.error('Error loading project HTML:', error);
+            detailContainer.innerHTML = `<p style="color: red;">Error loading project details. Make sure you are running a local live server.</p>`;
+        });
+}
+
+// Fills the "Next Project" block from the card that follows the active one
+function getNextCard(fromCard) {
+    const cards = Array.from(document.querySelectorAll('.case-study-card'));
+    const idx = cards.indexOf(fromCard);
+    return { cards, idx, next: cards[(idx + 1) % cards.length] };
+}
+
+function updateNextProject() {
+    if (!currentActiveCard) return;
+    const { cards, idx, next } = getNextCard(currentActiveCard);
+    const h6 = next.querySelector('.case-study-card-content h6');
+    const title = h6 ? h6.childNodes[0].textContent.trim() : '';
+    const sub = h6 && h6.querySelector('span') ? h6.querySelector('span').textContent.replace(/^\s*\|\s*/, '').trim() : '';
+    const thumb = next.querySelector('img');
+
+    nextProjectLink.querySelector('.next-title').textContent = title;
+    nextProjectLink.querySelector('.next-sub').textContent = sub;
+    nextProjectLink.querySelector('.next-count').textContent =
+        String(((idx + 1) % cards.length) + 1).padStart(2, '0') + ' / ' + String(cards.length).padStart(2, '0');
+    const nextThumb = nextProjectLink.querySelector('.next-thumb img');
+    if (thumb) { nextThumb.src = thumb.src; nextThumb.alt = title; }
+}
+
 
 let loopTrigger;
 let currentActiveCard = null; // Dynamically tracks which card was clicked
@@ -456,46 +517,8 @@ projectCards.forEach((card) => {
         
         detailView.classList.add(projectSlug);
 
-        if (projectSlug && detailContainer) {
-            // Fetch the dedicated HTML fragment matching the data attribute
-            fetch(`${projectSlug}.html`)
-                .then(response => {
-                    if (!response.ok) throw new Error(`Network error: ${response.statusText}`);
-                    return response.text();
-                })
-                .then(htmlContent => {
-                    // 🗺️ DOM PARSING LAYER:
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(htmlContent, 'text/html');
-                    
-                    // 1. Separate out the Right Mocks
-                    const incomingMocksInner = doc.querySelector('.detail-right-mocks-inner');
-                    if (detailRightMocks) {
-                        detailRightMocks.innerHTML = ''; 
-                        if (incomingMocksInner) {
-                            detailRightMocks.appendChild(incomingMocksInner);
-                        }
-                    }                    
-        
-                    // 2. Separate out only the Left Text Content 
-                    // If your external files have a specific text wrapper class (e.g., .detail-left-inner)
-                    const incomingLeftText = doc.querySelector('.detail-left-inner') || doc.body;
-                    
-                    // Clean out the old text and inject ONLY the text structure
-                    detailContainer.innerHTML = incomingLeftText.innerHTML;
-        
-                    // 🎬 Elements now exist perfectly in the DOM tree, trigger animations safely
-                    gsap.fromTo(".detail-left *", 
-                        { opacity: 0, y: 30 }, 
-                        { opacity: 1, y: 0, duration: 0.8, delay: 0.5, ease: "power3.out", stagger: 0.05 }
-                    );
-                    
-                })
-                .catch(error => {
-                    console.error('Error loading project HTML:', error);
-                    detailContainer.innerHTML = `<p style="color: red;">Error loading project details. Make sure you are running a local live server.</p>`;
-                });
-        }
+        loadProjectContent(projectSlug);
+        updateNextProject();
 
         // Capture layout position of this specific image container
         const state = Flip.getState(imageContainer);
@@ -533,7 +556,7 @@ projectCards.forEach((card) => {
                 //initInfiniteScroll();
                 //initScrollSkew();
 
-                gsap.fromTo(projectDetailMocks, 
+                gsap.fromTo([projectDetailMocks, nextProjectWrap], 
                     { opacity: 0, visibility: 'hidden'}, 
                     { opacity: 1, visibility: 'visible', duration: 1, ease: "power3.out", stagger: 0.05 }
                 );
@@ -560,9 +583,92 @@ projectCards.forEach((card) => {
     });
 });
 
+function goToNextProject() {
+    if (!currentActiveCard || isSwitching) return;
+
+    const { next: nextCard } = getNextCard(currentActiveCard);
+    if (!nextCard || nextCard === currentActiveCard) return;
+
+    isSwitching = true;
+
+    const prevCard = currentActiveCard;
+    const prevSlug = prevCard.getAttribute('data-project');
+    const nextSlug = nextCard.getAttribute('data-project');
+    const outgoingImg = imgTarget.querySelector('.image-container');
+
+    // PHASE 1: fade out current project (text, mocks, hero image, next block)
+    const outgoing = [
+        ...document.querySelectorAll('.detail-left *'),
+        projectDetailMocks,
+        nextProjectWrap,
+        outgoingImg
+    ].filter(Boolean);
+
+    gsap.to(outgoing, {
+        opacity: 0,
+        y: -20,
+        duration: 0.45,
+        ease: 'power3.in',
+        stagger: 0.01,
+        onComplete: () => {
+
+            // PHASE 2: hand the hero image back to the card it came from
+            if (outgoingImg) {
+                const wrap = prevCard.querySelector('.image-container-wrapper') || prevCard;
+                wrap.insertBefore(outgoingImg, wrap.firstChild);
+                gsap.set(outgoingImg, { clearProps: 'opacity,visibility,transform,x,y' });
+            }
+
+            // Card state tracking (back button restores every card except the active one)
+            prevCard.classList.remove('active');
+            prevCard.classList.add('inactive');
+            gsap.set(prevCard, { opacity: 0 });
+
+            currentActiveCard = nextCard;
+            nextCard.classList.remove('inactive');
+            nextCard.classList.add('active');
+            gsap.set(nextCard, { opacity: 1, visibility: 'visible', '--card-blur': '0px' });
+
+            detailView.classList.remove(prevSlug);
+            detailView.classList.add(nextSlug);
+
+            // Make "Back" return to the new card's position in the grid
+            const rect = nextCard.getBoundingClientRect();
+            const absTop = rect.top + (window.scrollY || document.documentElement.scrollTop);
+            savedScrollPosition = Math.max(0, absTop - Math.max(44, (window.innerHeight - rect.height) / 2));
+
+            // PHASE 3: bring the next project's hero image into the detail view
+            const incomingImg = nextCard.querySelector('.image-container');
+            if (incomingImg) {
+                gsap.set(incomingImg, { opacity: 0, y: 30, visibility: 'hidden', });
+                imgTarget.appendChild(incomingImg);
+                gsap.set(imgTarget, { height: incomingImg.offsetHeight });
+                gsap.to(incomingImg, { opacity: 1, y: 0, visibility: 'visible', duration: 0.9, ease: 'power3.out' });
+            }
+
+            detailView.scrollTo({ top: 0, behavior: 'auto' });
+
+            // PHASE 4: load new content + next block, then reveal
+            updateNextProject();
+            loadProjectContent(nextSlug).then(() => {
+                gsap.fromTo([projectDetailMocks, nextProjectWrap],
+                    { opacity: 0, visibility: 'hidden', y: 0 },
+                    { opacity: 1, visibility: 'visible', y: 0, duration: 0.9, delay: 1.8, ease: 'power3.out',
+                      onComplete: () => { isSwitching = false; } }
+                );
+            });
+        }
+    });
+}
+
+nextProjectLink.addEventListener('click', (e) => {
+    e.preventDefault();
+    goToNextProject();
+});
+
 backBtn.addEventListener('click', () => {    
 
-    if (!currentActiveCard) return;
+    if (!currentActiveCard || isSwitching) return;
 
     // ✨ IMMEDIATE RESET: Snap back to top instantly right on click
     gsap.to('.view-detail', { 
@@ -616,7 +722,7 @@ backBtn.addEventListener('click', () => {
 
                 //projectDetailMocks.style.display = 'none'; 
 
-                gsap.fromTo(projectDetailMocks, 
+                gsap.fromTo([projectDetailMocks, nextProjectWrap], 
                     { opacity: 1, visibility: 'visible'}, 
                     { opacity: 0, visibility: 'hidden', duration: 1, ease: "power3.out", stagger: 0.05 }
                 );
