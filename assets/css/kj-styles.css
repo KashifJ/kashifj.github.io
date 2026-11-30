@@ -889,6 +889,7 @@ body { overflow-x: hidden; }
     }
     .detail-next {
         z-index: -1;
+        width: calc(100% - var(--vg) - var(--vg)) !important;
     }
     .detail-title {
         font-size: clamp(2.5rem, 14vw, 4.5rem);
@@ -951,7 +952,7 @@ body { overflow-x: hidden; }
     border-top: 1px solid light-dark(var(--border-color), var(--border-color-dark));
     position: fixed;
     bottom: var(--vg);
-    width: calc(100% - var(--vg) - var(--vg));
+    width: calc(50% - var(--vg) - var(--vg));
 }
 .next-project {
     display: block;
