@@ -945,7 +945,9 @@ body { overflow-x: hidden; }
     opacity: 0;
     visibility: hidden;
     border-top: 1px solid light-dark(var(--border-color), var(--border-color-dark));
-    margin-top: 2px;
+    position: fixed;
+    bottom: var(--vg);
+    width: calc(100% - var(--vg) - var(--vg));
 }
 .next-project {
     display: block;
